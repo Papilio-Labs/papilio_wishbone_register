@@ -15,6 +15,10 @@
       "maintainer": true
     }
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Papilio-Labs/papilio_wishbone_register.git"
+  },
   "license": "MIT",
   "frameworks": ["arduino"],
   "platforms": ["espressif32"],
