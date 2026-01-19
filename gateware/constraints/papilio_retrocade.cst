@@ -1,0 +1,4 @@
+// No board-specific constraints required by this library.
+// Constraint files are intentionally empty for papilio_wb_register.
+// If a downstream integration requires pin mappings, add a
+// board-specific .cst in your application tree rather than here.
