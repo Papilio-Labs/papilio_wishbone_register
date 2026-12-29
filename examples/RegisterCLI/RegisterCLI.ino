@@ -17,7 +17,11 @@
  *   wb_register help           - Show all commands
  */
 
-#define ENABLE_PAPILIO_OS
+// The plugin code lives in the library, so it must be enabled for the whole build:
+// platformio.ini  ->  build_flags = -DENABLE_PAPILIO_OS
+#ifndef ENABLE_PAPILIO_OS
+#error "Add -DENABLE_PAPILIO_OS to build_flags in platformio.ini to build this CLI example"
+#endif
 #include <PapilioOS.h>
 #include <PapilioWbRegister.h>
 
@@ -35,8 +39,6 @@ SPIClass fpgaSPI;
 // Register block in slot 0 (base 0x0000), as wired in the papilio_project_template top.v
 PapilioWbRegister regs(0x0000);
 
-// Create OS plugin instance (auto-registers commands)
-PapilioWbRegisterOS regsOS(&regs);
 
 void setup() {
     Serial.begin(115200);
@@ -51,6 +53,10 @@ void setup() {
     // Initialize register block
     regs.begin();
     
+    // Create the plugin here, not as a global: PapilioOS is a global object in another file, and a
+    // plugin built before it exists could register its commands into an object that is then reset.
+    static PapilioWbRegisterOS regsOS(&regs);   // registers the wb_register commands
+
     // Initialize Papilio OS CLI
     PapilioOS.begin();
     

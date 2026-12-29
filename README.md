@@ -19,7 +19,7 @@ Needs `papilio_wishbone_bus` (SPI-to-Wishbone bridge and `WishboneSPI.h`) and `p
 | `gateware/wb_register_block.v` | Register block (top module of this library) |
 | `gateware/README.md` | Gateware ports, parameters and timing |
 | `src/PapilioWbRegister.h/.cpp` | Driver class |
-| `src/PapilioWbRegisterOS.h/.cpp` | Optional CLI plugin, compiled only when `ENABLE_PAPILIO_OS` is defined |
+| `src/PapilioWbRegisterOS.h/.cpp` | Optional CLI plugin, compiled only when `ENABLE_PAPILIO_OS` is defined for the build (`-DENABLE_PAPILIO_OS`) |
 | `examples/RegisterCLI` | Sketch with API and CLI |
 | `tests/sim`, `tests/hw` | Simulation and hardware tests |
 
@@ -73,14 +73,17 @@ ESP32 GPIO 1 = SPI CLK (FPGA A9), GPIO 2 = MOSI (L12), GPIO 3 = CS (J11), GPIO 4
 ## CLI (papilio_os)
 
 ```cpp
-#define ENABLE_PAPILIO_OS
+// platformio.ini: build_flags = -DENABLE_PAPILIO_OS
 #include <PapilioOS.h>
 #include <PapilioWbRegister.h>
 
 PapilioWbRegister regs(0x0000);
-PapilioWbRegisterOS regsOS(&regs);       // registers the commands
 
-void setup() { /* wishboneInit ... */ PapilioOS.begin(); }
+void setup() {
+  // ... wishboneInit, regs.begin() ...
+  static PapilioWbRegisterOS regsOS(&regs);   // registers the commands; build it here, not as a global
+  PapilioOS.begin();
+}
 void loop()  { PapilioOS.handle(); }
 ```
 
