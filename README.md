@@ -1,242 +1,110 @@
 # papilio_wishbone_register
 
-Simple Wishbone register block (8-bit data) for bridge bring-up and integration tests.
+A small Wishbone register block for read/write testing and reference designs, with an Arduino class and optional `papilio_os` commands (`wb_register ...`).
 
-## Module
+## Install
 
-`wb_register_block.v`
-- 8-bit Wishbone, parameterizable depth (default 16 registers).
-- Classic single-cycle acknowledge; writes update the addressed register; reads return its contents.
-- Synchronous reset clears registers to `RESET_VALUE` (default 0).
+PlatformIO `lib_deps`:
 
-### Ports
-- `clk`, `rst` — system clock and synchronous reset (active high).
-- `wb_adr_i[ADDR_WIDTH-1:0]` — register address.
-- `wb_dat_i[7:0]` — write data.
-- `wb_dat_o[7:0]` — read data.
-- `wb_we_i` — write enable (1=write, 0=read).
-- `wb_cyc_i`, `wb_stb_i` — Wishbone cycle/strobe.
-- `wb_ack_o` — acknowledge (pulses high for one cycle per access).
+```
+https://github.com/Papilio-Labs/papilio_wishbone_register.git
+```
 
-### Parameters
-- `ADDR_WIDTH` (default 4) → depth = 2^ADDR_WIDTH registers.
-- `DATA_WIDTH` (default 8).
-- `RESET_VALUE` (default 0) applied to all registers on reset.
+Needs `papilio_wishbone_bus` (SPI-to-Wishbone bridge and `WishboneSPI.h`) and `papilio_spi_slave`. `papilio_os` is optional.
 
-## Usage
-1) Add the library to your PlatformIO project (libs/papilio_wb_register).
-2) Instantiate `wb_register_block` behind your SPI-to-Wishbone bridge:
+## Files
+
+| Path | What |
+|------|------|
+| `gateware/wb_register_block.v` | Register block (top module of this library) |
+| `gateware/README.md` | Gateware ports, parameters and timing |
+| `src/PapilioWbRegister.h/.cpp` | Driver class |
+| `src/PapilioWbRegisterOS.h/.cpp` | Optional CLI plugin, compiled only when `ENABLE_PAPILIO_OS` is defined for the build (`-DENABLE_PAPILIO_OS`) |
+| `examples/RegisterCLI` | Sketch with API and CLI |
+| `tests/sim`, `tests/hw` | Simulation and hardware tests |
+
+## FPGA
 
 ```verilog
-wb_register_block #(
-    .ADDR_WIDTH(4), // 16 registers
-    .DATA_WIDTH(8)
-) regs (
-    .clk(clk),
-    .rst(rst),
-    .wb_adr_i(wb_adr),
-    .wb_dat_i(wb_dat_m2s),
-    .wb_dat_o(wb_dat_s2m),
-    .wb_we_i(wb_we),
-    .wb_cyc_i(wb_cyc),
-    .wb_stb_i(wb_stb),
-    .wb_ack_o(wb_ack)
-);
+`SLOT_CONNECT(0, wb_register_block, slot0_regs));          // 16 x 8-bit registers
+`SLOT_CONNECT(2, wb_register_block #(.DATA_WIDTH(16)), slot2_regs));
 ```
 
-3) From the ESP32 side, use `WishboneSPI` to write/read addresses 0x00–0x0F and confirm round-trips.
+`wb_register_block` has no pins, so there is no constraint file to add. Parameters: `ADDR_WIDTH` (default 4, depth = 2^ADDR_WIDTH), `DATA_WIDTH` (8, 16, 24 or 32 stored bits), `RESET_VALUE` (default 0). The bus side is always 32 bits wide, reads are zero-extended and `wb_sel_i` selects the byte lanes written.
 
-## Papilio OS CLI Interface (Optional)
+### Register map (slot base + offset)
 
-This library includes an **optional** interactive CLI for register inspection and manipulation. Enable it by defining `ENABLE_PAPILIO_OS` before including the library.
+| Offset | Access | Description |
+|--------|--------|-------------|
+| 0x00 - 0x0F | R/W | General-purpose registers (`DATA_WIDTH` bits each, reset to `RESET_VALUE`) |
 
-### Enabling CLI Mode
+Every access is acknowledged one clock after the request.
 
-Add to your `platformio.ini`:
-
-```ini
-build_flags = 
-    -DENABLE_PAPILIO_OS
-```
-
-Or in your sketch:
+## ESP32 API
 
 ```cpp
-#define ENABLE_PAPILIO_OS
+#include <WishboneSPI.h>
+#include <PapilioWbRegister.h>
+
+SPIClass fpgaSPI;
+PapilioWbRegister regs(0x0000);          // base address of the slot
+
+void setup() {
+  fpgaSPI.begin(1 /*CLK*/, 4 /*MISO*/, 2 /*MOSI*/, 3 /*CS*/);
+  wishboneInit(&fpgaSPI, 3);
+  regs.begin();
+  regs.writeReg(0, 0x42);
+  uint8_t v = regs.readReg(0);
+}
+```
+
+| Call | Description |
+|------|-------------|
+| `PapilioWbRegister(baseAddress = 0x0000)` | Byte address of the slot |
+| `bool begin()` | Always `true`; the bus is set up with `wishboneInit` |
+| `uint8_t readReg(addr)` | Read register 0x00-0x0F |
+| `void writeReg(addr, value)` | Write register 0x00-0x0F |
+| `uint16_t getBaseAddress()` | Base address |
+
+### SPI pins (Papilio RetroCade)
+
+ESP32 GPIO 1 = SPI CLK (FPGA A9), GPIO 2 = MOSI (L12), GPIO 3 = CS (J11), GPIO 4 = MISO (F10). Do not use GPIO 10-13: GPIO12 couples into the reset line on GPIO13.
+
+## CLI (papilio_os)
+
+```cpp
+// platformio.ini: build_flags = -DENABLE_PAPILIO_OS
 #include <PapilioOS.h>
 #include <PapilioWbRegister.h>
 
-void setup() {
-    Serial.begin(115200);
-    PapilioOS.begin();  // Initialize CLI framework
-}
-
-void loop() {
-    PapilioOS.handle();  // Process CLI commands
-    // Your code here...
-}
-```
-
-### Available Commands
-
-The `wb_register` module provides these commands:
-
-| Command | Description | Example |
-|---------|-------------|---------|
-| `wb_register list` | List all configured registers | `wb_register list` |
-| `wb_register read <addr>` | Read from register address | `wb_register read 0x10` |
-| `wb_register write <addr> <value>` | Write to register address | `wb_register write 0x10 0xAB` |
-| `wb_register tutorial` | Interactive step-by-step guide | `wb_register tutorial` |
-| `wb_register help` | Show command help | `wb_register help` |
-
-### CLI Usage Examples
-
-**Entering CLI Mode:**
-
-```
-Type "papilio" or press ESC to enter CLI...
-
-[papilio] 
-```
-
-**Listing Registers:**
-
-```
-[papilio] wb_register list
-
-Configured Registers:
-┌─────────┬────────────┬───────┐
-│ Address │    Name    │ Value │
-├─────────┼────────────┼───────┤
-│  0x1000 │ STATUS_REG │  0x00 │
-│  0x1001 │ CTRL_REG   │  0x00 │
-│  0x1002 │ DATA_REG   │  0x00 │
-└─────────┴────────────┴───────┘
-```
-
-**Reading a Register:**
-
-```
-[papilio] wb_register read 0x1000
-Read from address 0x1000: 0x42
-```
-
-**Writing to a Register:**
-
-```
-[papilio] wb_register write 0x1000 0xFF
-Wrote 0xFF to address 0x1000
-Verification: 0xFF
-```
-
-**Interactive Tutorial:**
-
-```
-[papilio] wb_register tutorial
-
-╔══════════════════════════════════════╗
-║  Wishbone Register Tutorial          ║
-╚══════════════════════════════════════╝
-
-This tutorial will guide you through:
-  1. Listing all registers
-  2. Reading a register
-  3. Writing to a register
-
-Step 1: List Registers
-----------------------
-Try the command: wb_register list
-
-Your turn> wb_register list
-[Register list displayed...]
-
-Step 2: Read a Register
------------------------
-Try: wb_register read 0x1000
-
-Your turn> ...
-```
-
-### Command Details
-
-#### Address Formats
-
-Addresses can be specified in:
-- **Hexadecimal** with `0x` prefix: `0x1000`, `0xAB`
-- **Decimal**: `4096`, `171`
-
-#### Tutorial Mode
-
-The tutorial provides an interactive, step-by-step introduction:
-- Validates your commands at each step
-- Provides hints if commands are incorrect
-- Allows early exit by typing `exit` or `quit`
-- Works even when no registers are configured (explains the situation)
-
-### Programming Examples
-
-**Programmatic Access (always available):**
-
-```cpp
-#include <PapilioWbRegister.h>
-
-PapilioWbRegister reg;
+PapilioWbRegister regs(0x0000);
 
 void setup() {
-    // Configure register at address 0x1000
-    reg.configure(0x1000, "STATUS_REG");
-    
-    // Read/write programmatically
-    uint8_t value = reg.read(0x1000);
-    reg.write(0x1000, 0x42);
+  // ... wishboneInit, regs.begin() ...
+  static PapilioWbRegisterOS regsOS(&regs);   // registers the commands; build it here, not as a global
+  PapilioOS.begin();
 }
+void loop()  { PapilioOS.handle(); }
 ```
 
-**With CLI (when ENABLE_PAPILIO_OS is defined):**
+Type `papilio` in the serial monitor to enter the CLI, then:
 
-```cpp
-#define ENABLE_PAPILIO_OS
-#include <PapilioOS.h>
-#include <PapilioWbRegister.h>
+| Command | Description |
+|---------|-------------|
+| `wb_register status` | Base address and device status |
+| `wb_register list` | Show registers 0x00-0x0F |
+| `wb_register read <addr>` | Read a register (decimal or `0x` hex) |
+| `wb_register write <addr> <value>` | Write a register |
+| `wb_register tutorial` | Interactive tutorial |
+| `wb_register help` | List commands |
 
-PapilioWbRegister reg;
+Without `ENABLE_PAPILIO_OS` the plugin is not compiled and there is no dependency on `papilio_os`.
 
-void setup() {
-    Serial.begin(115200);
-    PapilioOS.begin();
-    
-    // Configure registers
-    reg.configure(0x1000, "STATUS_REG");
-    reg.configure(0x1001, "CTRL_REG");
-    
-    // CLI now has access to these registers
-}
+## Tests
 
-void loop() {
-    PapilioOS.handle();  // Required for CLI
-    
-    // Your application logic
-    if (!PapilioOS.isInCLIMode()) {
-        // Normal operation when not in CLI
-        Serial.println("Running...");
-    }
-}
-```
-
-### Important Notes
-
-- **Optional Dependency**: The CLI functionality requires the `papilio_os` library, but it's conditionally compiled. Your code works normally without `ENABLE_PAPILIO_OS` defined.
-- **Zero Overhead**: When `ENABLE_PAPILIO_OS` is not defined, there is no code size or runtime penalty.
-- **Non-Intrusive**: CLI commands only execute when you explicitly enter CLI mode by typing "papilio" or pressing ESC.
+* `tests/sim`: `python run_all_sims.py` (Icarus Verilog). Reset values, write/readback of all 16 registers, byte-select gating, reset clears registers.
+* `tests/hw`: ESP32 sketch for the reference FPGA design; see its README.
 
 ## License
-MIT
 
-
-## Additional files
-
-- `AI_SKILL.md` — machine-readable register map and usage notes for AI assistants.
-- `src/` — firmware wrapper `PapilioWbRegister` (small API for read/write).
-- `src/*OS.*` — optional Papilio OS plugin when `ENABLE_PAPILIO_OS` is defined.
-- `tests/sim/` — includes `tb_wb_register.v` and `run_all_sims.py` (uses `papilio_dev_tools` when available).
-- `gateware/constraints/` — example board constraint files.
+MIT, see `LICENSE`.

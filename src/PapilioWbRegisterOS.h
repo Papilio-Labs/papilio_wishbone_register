@@ -47,9 +47,6 @@ private:
     static void handleWrite(int argc, char** argv);
     static void handleTutorial(int argc, char** argv);
     
-    // Tutorial implementation
-    static void runTutorial();
-    static bool tutorialStep(int stepNum, const char* description, const char* command);
     
     static PapilioWbRegisterOS* _instance;
 };

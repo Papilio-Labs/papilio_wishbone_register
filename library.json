@@ -20,8 +20,12 @@
     "url": "https://github.com/Papilio-Labs/papilio_wishbone_register.git"
   },
   "license": "MIT",
-  "frameworks": ["arduino"],
-  "platforms": ["espressif32"],
+  "frameworks": [
+    "arduino"
+  ],
+  "platforms": [
+    "espressif32"
+  ],
   "dependencies": [
     {
       "name": "papilio_os",
@@ -32,13 +36,16 @@
   "export": {
     "include": [
       "gateware/*.v",
+      "gateware/*.sv",
+      "gateware/*.vhd",
+      "gateware/*.vh",
       "gateware/constraints/*.cst",
-      "README.md",
-      "AI_SKILL.md",
       "src/*.h",
       "src/*.cpp",
       "examples/**",
-      "tests/**"
+      "tests/**",
+      "README.md",
+      "AI_SKILL.md"
     ]
   },
   "papilio": {
@@ -53,40 +60,59 @@
             "DATA_WIDTH": 8,
             "RESET_VALUE": 0
           },
-          "ports": {},
-          "template": "// Wishbone Register Block\nwb_register_block #(\n    .ADDR_WIDTH(4),\n    .DATA_WIDTH(8),\n    .RESET_VALUE(0)\n) ${INSTANCE_NAME}_inst (\n    .clk(clk),\n    .rst(rst),\n    .wb_adr_i(wb_adr[3:0]),\n    .wb_dat_i(wb_dat_m2s[7:0]),\n    .wb_dat_o(${INSTANCE_NAME}_wb_dat_s2m[7:0]),\n    .wb_we_i(wb_we),\n    .wb_cyc_i(wb_cyc),\n    .wb_stb_i(${INSTANCE_NAME}_stb),\n    .wb_ack_o(${INSTANCE_NAME}_wb_ack)\n);"
+          "ports": {
+            "clk": "System clock",
+            "rst": "Active-high reset",
+            "wb_adr_i": "Register address [ADDR_WIDTH-1:0]",
+            "wb_dat_i": "Write data (32-bit bus, DATA_WIDTH bits used)",
+            "wb_dat_o": "Read data (zero-extended)",
+            "wb_sel_i": "Byte select",
+            "wb_we_i": "Write enable",
+            "wb_cyc_i": "Cycle",
+            "wb_stb_i": "Strobe",
+            "wb_ack_o": "Acknowledge"
+          },
+          "template": "// Wishbone Register Block\nwb_register_block #(\n    .ADDR_WIDTH(4),\n    .DATA_WIDTH(8),\n    .RESET_VALUE(0)\n) ${INSTANCE_NAME}_inst (\n    .clk(clk),\n    .rst(rst),\n    .wb_adr_i(wb_adr[3:0]),\n    .wb_dat_i(wb_dat_m2s[7:0]),\n    .wb_dat_o(${INSTANCE_NAME}_wb_dat_s2m[7:0]),\n    .wb_we_i(wb_we),\n    .wb_cyc_i(wb_cyc),\n    .wb_stb_i(${INSTANCE_NAME}_stb),\n    .wb_ack_o(${INSTANCE_NAME}_wb_ack)\n);",
+          "description": "16 x 8-bit read/write registers behind a 32-bit Wishbone slave port (wb_sel_i[0] gates writes)"
         }
       ]
     },
     "wishbone": {
       "type": "slave",
-      "address_range": "auto",
-      "address_size": 256,
-      "data_width": 8,
-      "burst_support": false
+      "data_width": 32,
+      "addr_width": 16,
+      "supports_burst": false,
+      "address_range": "auto (one 256-byte slot, registers 0x00-0x0F)",
+      "address_size": 256
     },
     "esp32": {
-      "class_name": "PapilioWBRegister",
-      "headers": ["PapilioWBRegister.h"],
-      "constructor_args": ["0x${BASE_ADDR}"],
+      "class": "PapilioWbRegister",
+      "class_name": "PapilioWbRegister",
+      "header": "PapilioWbRegister.h",
+      "headers": [
+        "PapilioWbRegister.h"
+      ],
+      "constructor_args": [
+        "${BASE_ADDR}"
+      ],
       "init_code": "${VAR}.begin();",
-      "dependencies": ["papilio_spi_slave"]
+      "dependencies": [
+        "papilio_wishbone_bus"
+      ]
     },
     "cli": {
+      "enabled": true,
+      "os_plugin_class": "PapilioWbRegisterOS",
+      "os_plugin_header": "PapilioWbRegisterOS.h",
       "commands": [
-        {
-          "name": "reg.read",
-          "handler": "cliRead",
-          "help_text": "Read register at address",
-          "args": ["addr"]
-        },
-        {
-          "name": "reg.write",
-          "handler": "cliWrite", 
-          "help_text": "Write value to register at address",
-          "args": ["addr", "value"]
-        }
+        "wb_register list",
+        "wb_register read <addr>",
+        "wb_register write <addr> <val>",
+        "wb_register status",
+        "wb_register tutorial",
+        "wb_register help"
       ]
-    }
+    },
+    "constraints": {}
   }
 }

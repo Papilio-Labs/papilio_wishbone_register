@@ -17,28 +17,46 @@
  *   wb_register help           - Show all commands
  */
 
-#define ENABLE_PAPILIO_OS
+// The plugin code lives in the library, so it must be enabled for the whole build:
+// platformio.ini  ->  build_flags = -DENABLE_PAPILIO_OS
+#ifndef ENABLE_PAPILIO_OS
+#error "Add -DENABLE_PAPILIO_OS to build_flags in platformio.ini to build this CLI example"
+#endif
 #include <PapilioOS.h>
 #include <PapilioWbRegister.h>
 
-// Create register block at base address 0x1000
-PapilioWbRegister regs(0x1000);
+#include <SPI.h>
+#include <WishboneSPI.h>
 
-// Create OS plugin instance (auto-registers commands)
-PapilioWbRegisterOS regsOS(&regs);
+// Papilio RetroCade SPI pins (GPIO 1-4). Never use GPIO 10-13: GPIO12 couples into the reset line on GPIO13.
+#define SPI_CLK   1
+#define SPI_MOSI  2
+#define SPI_CS    3
+#define SPI_MISO  4
+
+SPIClass fpgaSPI;
+
+// Register block in slot 0 (base 0x0000), as wired in the papilio_project_template top.v
+PapilioWbRegister regs(0x0000);
+
 
 void setup() {
     Serial.begin(115200);
-    while (!Serial) delay(10);
+    delay(1000);
     
     Serial.println("\n=== Papilio WB Register CLI Example ===\n");
     
     // Initialize Wishbone bus (required for hardware access)
-    // wishboneInit(&SPI, CS_PIN);  // Uncomment with your CS pin
+    fpgaSPI.begin(SPI_CLK, SPI_MISO, SPI_MOSI, SPI_CS);
+    wishboneInit(&fpgaSPI, SPI_CS);
     
     // Initialize register block
     regs.begin();
     
+    // With papilio_os 0.3.0 or newer the plugin may also be a global object (the command table does not
+    // depend on global construction order). Creating it here works with every version.
+    static PapilioWbRegisterOS regsOS(&regs);   // registers the wb_register commands
+
     // Initialize Papilio OS CLI
     PapilioOS.begin();
     
