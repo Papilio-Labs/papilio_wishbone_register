@@ -1,29 +1,34 @@
-# papilio_wb_register - AI Skill
+# papilio_wishbone_register - AI Skill
 
-This file provides machine-consumable details about the `papilio_wb_register` library for AI assistants.
+Machine-consumable summary of the library. The README has the full user documentation.
 
 ## Purpose
-Simple Wishbone register block used for bring-up, integration tests, and examples. Exposes 16 8-bit registers by default.
+Simple Wishbone register block for bring-up, integration tests and reference designs: 16 general-purpose 8-bit registers by default.
 
-## Register Map
-- Addresses 0x00 - 0x0F: General purpose 8-bit registers.
+## Register Map (slot base + offset)
+| Offset | Access | Description |
+|--------|--------|-------------|
+| 0x00-0x0F | R/W | General-purpose registers, `DATA_WIDTH` bits, reset to `RESET_VALUE` |
 
-No special control bits are defined — all registers are full read/write.
+No control bits. The bus side is 32 bits wide; reads are zero-extended; `wb_sel_i[0]` must be set for an 8-bit write to take effect.
 
 ## Gateware
-- Module: `wb_register_block`
-- Parameters: `ADDR_WIDTH` (default 4), `DATA_WIDTH` (default 8), `RESET_VALUE` (default 0)
-- Ports: `clk`, `rst`, `wb_adr_i`, `wb_dat_i`, `wb_dat_o`, `wb_we_i`, `wb_cyc_i`, `wb_stb_i`, `wb_ack_o`
+- File: `gateware/wb_register_block.v` (README in `gateware/README.md`)
+- Module: `wb_register_block`, parameters `ADDR_WIDTH` (4), `DATA_WIDTH` (8, 16, 24 or 32), `RESET_VALUE` (0)
+- Ports: `clk`, `rst`, `wb_adr_i[ADDR_WIDTH-1:0]`, `wb_dat_i[31:0]`, `wb_dat_o[31:0]`, `wb_sel_i[3:0]`, `wb_we_i`, `wb_cyc_i`, `wb_stb_i`, `wb_ack_o`
+- Wire with `` `SLOT_CONNECT(n, wb_register_block, instance_name)); `` in the template top.v
+- No pins; no constraint file needed
 
-## Firmware
-Provide a small `PapilioWbRegister` wrapper in `src/` that exposes `begin()`, `readReg(uint8_t)`, and `writeReg(uint8_t, uint8_t)`. It uses the project's `WishboneSPI`/`Wishbone` helpers when available.
+## Firmware (`src/`)
+- `PapilioWbRegister(uint16_t baseAddress = 0x0000)`, `bool begin()`, `uint8_t readReg(uint8_t addr)`, `void writeReg(uint8_t addr, uint8_t value)`, `uint16_t getBaseAddress()`
+- Needs `wishboneInit(&spi, cs)` from `papilio_wishbone_bus` first. SPI pins on the Papilio RetroCade: GPIO 1 (CLK), 2 (MOSI), 3 (CS), 4 (MISO). Never use GPIO 10-13.
+- CLI plugin `PapilioWbRegisterOS` (compiled only with `ENABLE_PAPILIO_OS`): `wb_register status|list|read <addr>|write <addr> <value>|tutorial|help`. Sketch loop calls `PapilioOS.handle()`.
+- `papilio_os` is an optional dependency.
 
 ## Tests
-- Simulation testbench `tests/sim/tb_wb_register.v` demonstrates simple write/read verification.
-- Use `papilio_dev_tools` simulation runner where available.
-
-## Constraints
-Provide board-specific pin constraint files in `gateware/constraints/`.
+- `tests/sim`: `python run_all_sims.py` runs the self-checking `tb_wb_register.v` with Icarus Verilog.
+- `tests/hw`: ESP32 sketch `main_register_test.cpp`; needs the reference FPGA design in `papilio_wishbone_bus/tests/hw/fpga`.
 
 ## Notes for AI Assistants
-- When asked to modify or extend this library, keep changes consistent with Papilio library standards: add `AI_SKILL.md`, `src/` API, `examples/`, `tests/`, and `gateware/constraints/` as needed.
+- Keep the register map in this file, the README and `PapilioWbRegister` in step with the gateware.
+- Keep to the Papilio library standards (README, AI_SKILL.md, `src/`, `examples/`, `tests/sim`, `tests/hw`, `library.json`).
