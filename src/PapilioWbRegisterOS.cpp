@@ -33,6 +33,8 @@ void PapilioWbRegisterOS::registerCommands() {
                               "Write register: wb_register write <addr> <value>", writeArgs, 2, false);
     PapilioOS.registerCommand("wb_register", "tutorial", handleTutorial,
                               "Interactive step-by-step tutorial");
+    // Interactive tutorial: for people only, never listed or run in machine mode (papilio_os 0.4.0)
+    PapilioOS.setHidden("wb_register", "tutorial");
 }
 
 void PapilioWbRegisterOS::handleHelp(int argc, char** argv) {

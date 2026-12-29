@@ -1,6 +1,6 @@
 {
   "name": "papilio_wishbone_register",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Simple Wishbone register block for read/write testing and reference designs",
   "keywords": [
     "wishbone",
@@ -29,7 +29,7 @@
   "dependencies": [
     {
       "name": "papilio_os",
-      "version": ">=0.3.0",
+      "version": ">=0.4.0",
       "optional": true
     }
   ],
