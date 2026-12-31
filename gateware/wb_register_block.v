@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Simple Wishbone register block
 // Parameterizable data width and depth. Provides single-cycle ACK for each access.
 // Always presents a 32-bit Wishbone bus interface; internal storage uses DATA_WIDTH.
